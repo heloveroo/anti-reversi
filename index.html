@@ -1,0 +1,1022 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Анти-Реверсі — Prolog AI</title>
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;700&family=Inter:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+/* ===== DESIGN SYSTEM ===== */
+:root {
+  --bg:         #0a0c10;
+  --surface:    #111420;
+  --surface2:   #1a1f30;
+  --border:     #2a3050;
+  --gold:       #c9a84c;
+  --gold-dim:   #7a6030;
+  --red:        #e05050;
+  --blue:       #4a80e0;
+  --text:       #e8e8f0;
+  --text-dim:   #7a7a9a;
+  --black-piece:#1a1a2e;
+  --white-piece:#f0ede0;
+  --forbidden:  #2a1a1a;
+  --hint:       rgba(201,168,76,0.25);
+  --board-bg:   #0d1117;
+  --board-line: #1e2535;
+  --cell-hover: rgba(201,168,76,0.12);
+  --shadow:     0 8px 32px rgba(0,0,0,0.6);
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: 'Inter', sans-serif;
+  min-height: 100vh;
+  overflow-x: hidden;
+}
+
+/* ===== BACKGROUND ===== */
+body::before {
+  content: '';
+  position: fixed; inset: 0;
+  background:
+    radial-gradient(ellipse 60% 40% at 20% 10%, rgba(74,128,224,0.06) 0%, transparent 60%),
+    radial-gradient(ellipse 50% 50% at 80% 90%, rgba(201,168,76,0.05) 0%, transparent 60%);
+  pointer-events: none;
+}
+
+/* ===== LAYOUT ===== */
+.app {
+  display: grid;
+  grid-template-columns: 260px 1fr 260px;
+  grid-template-rows: auto 1fr;
+  gap: 24px;
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 24px;
+  min-height: 100vh;
+}
+
+/* ===== HEADER ===== */
+header {
+  grid-column: 1 / -1;
+  text-align: center;
+  padding: 12px 0 4px;
+}
+
+header h1 {
+  font-family: 'Cinzel', serif;
+  font-size: 2rem;
+  font-weight: 700;
+  letter-spacing: 0.15em;
+  background: linear-gradient(135deg, var(--gold) 0%, #e8d5a0 50%, var(--gold) 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+  text-shadow: none;
+}
+
+header .subtitle {
+  font-size: 0.78rem;
+  letter-spacing: 0.3em;
+  color: var(--text-dim);
+  text-transform: uppercase;
+  margin-top: 4px;
+}
+
+/* ===== PANELS ===== */
+.panel {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  box-shadow: var(--shadow);
+}
+
+.panel-title {
+  font-family: 'Cinzel', serif;
+  font-size: 0.75rem;
+  letter-spacing: 0.25em;
+  color: var(--gold-dim);
+  text-transform: uppercase;
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 10px;
+}
+
+/* ===== SCORE DISPLAY ===== */
+.score-area {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.score-card {
+  background: var(--surface2);
+  border-radius: 10px;
+  padding: 14px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border: 1px solid var(--border);
+  transition: border-color 0.3s, box-shadow 0.3s;
+}
+
+.score-card.active {
+  border-color: var(--gold);
+  box-shadow: 0 0 12px rgba(201,168,76,0.15);
+}
+
+.score-card.active-winner {
+  border-color: #4caf50;
+  box-shadow: 0 0 16px rgba(76,175,80,0.25);
+}
+
+.piece-icon {
+  width: 32px; height: 32px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.5);
+}
+.piece-icon.black { background: radial-gradient(circle at 35% 35%, #3a3a5e, #0a0a1a); }
+.piece-icon.white { background: radial-gradient(circle at 35% 35%, #ffffff, #c8c8b0); }
+
+.score-info { flex: 1; }
+.score-label { font-size: 0.7rem; color: var(--text-dim); letter-spacing: 0.1em; }
+.score-value { font-size: 1.8rem; font-weight: 300; color: var(--text); line-height: 1; }
+.score-tag { font-size: 0.6rem; color: var(--gold); letter-spacing: 0.15em; }
+
+.score-goal {
+  text-align: center;
+  font-size: 0.68rem;
+  color: var(--text-dim);
+  background: var(--surface2);
+  border-radius: 8px;
+  padding: 10px;
+  border: 1px solid var(--border);
+  line-height: 1.5;
+}
+.score-goal strong { color: var(--gold); }
+
+/* ===== BOARD AREA ===== */
+.board-area {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+}
+
+.board-wrapper {
+  position: relative;
+  background: var(--board-bg);
+  border: 2px solid var(--border);
+  border-radius: 4px;
+  box-shadow: 0 0 40px rgba(0,0,0,0.7), 0 0 0 1px rgba(201,168,76,0.1);
+  padding: 8px;
+}
+
+.col-labels, .row-labels {
+  display: flex;
+  font-size: 0.6rem;
+  color: var(--text-dim);
+  font-family: 'Inter', monospace;
+  letter-spacing: 0.05em;
+}
+.col-labels { justify-content: space-around; padding: 0 8px 2px; }
+.row-labels { flex-direction: column; position: absolute; left: -14px; top: 8px;
+              height: calc(100% - 16px); justify-content: space-around; }
+
+.board-grid {
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  gap: 1px;
+  background: var(--board-line);
+  border: 1px solid var(--board-line);
+}
+
+.cell {
+  width: 68px; height: 68px;
+  background: var(--board-bg);
+  cursor: pointer;
+  position: relative;
+  display: flex; align-items: center; justify-content: center;
+  transition: background 0.15s;
+  user-select: none;
+}
+
+.cell:hover { background: var(--cell-hover); }
+.cell.hint   { background: var(--hint); }
+.cell.hint::after {
+  content: '';
+  width: 18px; height: 18px;
+  border-radius: 50%;
+  border: 2px solid var(--gold);
+  opacity: 0.7;
+}
+
+.cell.forbidden {
+  background: var(--forbidden);
+  cursor: not-allowed;
+}
+.cell.forbidden::before {
+  content: '✕';
+  font-size: 1.1rem;
+  color: rgba(224,80,80,0.4);
+}
+.cell.forbidden:hover { background: var(--forbidden); }
+
+/* Pieces */
+.piece {
+  width: 56px; height: 56px;
+  border-radius: 50%;
+  position: absolute;
+  transition: transform 0.12s ease;
+  animation: place 0.2s ease-out;
+}
+@keyframes place {
+  from { transform: scale(0.5); opacity: 0; }
+  to   { transform: scale(1);   opacity: 1; }
+}
+.piece.flip-anim { animation: flip 0.35s ease-in-out; }
+@keyframes flip {
+  0%   { transform: scale(1,1);    }
+  50%  { transform: scale(0,1);    }
+  100% { transform: scale(1,1);    }
+}
+.piece.black {
+  background: radial-gradient(circle at 38% 35%, #4a4a70, #0a0a1a);
+  box-shadow: 0 3px 10px rgba(0,0,0,0.7), inset 0 1px 2px rgba(100,100,160,0.3);
+  border: 1px solid #2a2a40;
+}
+.piece.white {
+  background: radial-gradient(circle at 38% 35%, #ffffff, #c8c8b0);
+  box-shadow: 0 3px 10px rgba(0,0,0,0.5), inset 0 1px 2px rgba(255,255,255,0.8);
+  border: 1px solid #d0d0c0;
+}
+
+/* ===== STATUS BAR ===== */
+.status-bar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 20px;
+  font-size: 0.8rem;
+  color: var(--text-dim);
+  min-width: 400px;
+  text-align: center;
+}
+
+.status-dot {
+  width: 8px; height: 8px;
+  border-radius: 50%;
+  background: var(--gold);
+  animation: pulse 1.5s ease-in-out infinite;
+  flex-shrink: 0;
+}
+@keyframes pulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50%       { opacity: 0.4; transform: scale(0.7); }
+}
+.status-dot.idle { animation: none; background: var(--text-dim); }
+.status-dot.win  { animation: none; background: #4caf50; }
+
+/* ===== RIGHT PANEL CONTROLS ===== */
+.control-group { display: flex; flex-direction: column; gap: 8px; }
+
+.ctrl-label {
+  font-size: 0.68rem;
+  letter-spacing: 0.15em;
+  color: var(--text-dim);
+  text-transform: uppercase;
+}
+
+.btn-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.btn {
+  padding: 9px 14px;
+  border-radius: 7px;
+  border: 1px solid var(--border);
+  background: var(--surface2);
+  color: var(--text);
+  cursor: pointer;
+  font-size: 0.78rem;
+  font-family: 'Inter', sans-serif;
+  letter-spacing: 0.05em;
+  transition: all 0.2s;
+  text-align: left;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.btn:hover  { border-color: var(--gold-dim); background: rgba(201,168,76,0.06); }
+.btn.active { border-color: var(--gold); background: rgba(201,168,76,0.1); color: var(--gold); }
+.btn-icon { font-size: 0.9rem; opacity: 0.7; }
+
+.btn-primary {
+  background: linear-gradient(135deg, var(--gold-dim), #5a4520);
+  border-color: var(--gold);
+  color: var(--gold);
+  font-weight: 500;
+  justify-content: center;
+  letter-spacing: 0.1em;
+  margin-top: 4px;
+}
+.btn-primary:hover { background: linear-gradient(135deg, #8a6030, #6a4f28); }
+
+/* Slider */
+.slider-row { display: flex; align-items: center; gap: 10px; }
+.slider {
+  flex: 1;
+  -webkit-appearance: none;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--border);
+  outline: none;
+}
+.slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 14px; height: 14px;
+  border-radius: 50%;
+  background: var(--gold);
+  cursor: pointer;
+}
+.slider-val {
+  font-size: 0.75rem;
+  color: var(--gold);
+  font-weight: 500;
+  min-width: 20px;
+  text-align: center;
+}
+
+/* Log */
+.move-log {
+  flex: 1;
+  overflow-y: auto;
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 10px;
+  font-size: 0.7rem;
+  color: var(--text-dim);
+  font-family: monospace;
+  max-height: 200px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border) transparent;
+}
+.move-log .log-entry { padding: 3px 0; border-bottom: 1px solid rgba(255,255,255,0.04); }
+.move-log .log-entry.black-move { color: #8888cc; }
+.move-log .log-entry.white-move { color: #ccccaa; }
+.move-log .log-entry.system { color: var(--gold-dim); }
+
+/* Modal */
+.modal-overlay {
+  position: fixed; inset: 0;
+  background: rgba(0,0,0,0.75);
+  display: flex; align-items: center; justify-content: center;
+  z-index: 100;
+  opacity: 0; pointer-events: none;
+  transition: opacity 0.3s;
+}
+.modal-overlay.show { opacity: 1; pointer-events: all; }
+.modal {
+  background: var(--surface);
+  border: 1px solid var(--gold);
+  border-radius: 16px;
+  padding: 36px;
+  text-align: center;
+  max-width: 360px;
+  width: 90%;
+  box-shadow: 0 0 60px rgba(201,168,76,0.2);
+  transform: scale(0.9);
+  transition: transform 0.3s;
+}
+.modal-overlay.show .modal { transform: scale(1); }
+.modal h2 { font-family: 'Cinzel', serif; color: var(--gold); font-size: 1.5rem; margin-bottom: 8px; }
+.modal .result-detail { color: var(--text-dim); font-size: 0.85rem; margin-bottom: 24px; line-height: 1.6; }
+.modal .score-final {
+  display: flex; gap: 24px; justify-content: center;
+  margin-bottom: 24px;
+}
+.score-final .s { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.score-final .s-num { font-size: 2.5rem; font-weight: 300; }
+.score-final .s-lbl { font-size: 0.65rem; letter-spacing: 0.2em; color: var(--text-dim); }
+.score-final .s-num.winner { color: #4caf50; }
+
+/* Spinner */
+.thinking-overlay {
+  position: absolute; inset: 0;
+  background: rgba(10,12,16,0.5);
+  display: flex; align-items: center; justify-content: center;
+  border-radius: 4px;
+  opacity: 0; pointer-events: none;
+  transition: opacity 0.2s;
+  z-index: 10;
+}
+.thinking-overlay.show { opacity: 1; pointer-events: all; }
+.spinner {
+  width: 36px; height: 36px;
+  border: 3px solid var(--border);
+  border-top-color: var(--gold);
+  border-radius: 50%;
+  animation: spin 0.7s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* Connection indicator */
+.conn-badge {
+  display: flex; align-items: center; gap: 5px;
+  font-size: 0.65rem;
+  color: var(--text-dim);
+  margin-top: 4px;
+}
+.conn-dot {
+  width: 6px; height: 6px;
+  border-radius: 50%;
+  background: #e05050;
+}
+.conn-dot.ok { background: #4caf50; }
+
+@media (max-width: 900px) {
+  .app { grid-template-columns: 1fr; grid-template-rows: auto; }
+  .cell { width: 44px; height: 44px; }
+  .piece { width: 36px; height: 36px; }
+}
+</style>
+</head>
+<body>
+
+<div class="app">
+  <!-- HEADER -->
+  <header>
+    <h1>АНТИ-РЕВЕРСІ</h1>
+    <div class="subtitle">Prolog AI · Alpha-Beta Pruning · Антагоністична стратегія</div>
+  </header>
+
+  <!-- LEFT PANEL: Scores -->
+  <div class="panel" id="leftPanel">
+    <div class="panel-title">Рахунок</div>
+
+    <div class="score-area">
+      <div class="score-card" id="blackCard">
+        <div class="piece-icon black"></div>
+        <div class="score-info">
+          <div class="score-label">ЧОРНІ</div>
+          <div class="score-value" id="blackScore">2</div>
+          <div class="score-tag">ЛЮДИНА / ШІ</div>
+        </div>
+      </div>
+
+      <div class="score-card" id="whiteCard">
+        <div class="piece-icon white"></div>
+        <div class="score-info">
+          <div class="score-label">БІЛІ</div>
+          <div class="score-value" id="whiteScore">2</div>
+          <div class="score-tag">ШІ / ЛЮДИНА</div>
+        </div>
+      </div>
+
+      <div class="score-goal">
+        <strong>Мета гри:</strong> завершити з<br>
+        <strong>найменшою</strong> кількістю фішок.<br>
+        Менше = краще! ✦
+      </div>
+    </div>
+
+    <div class="panel-title" style="margin-top:8px">Хід гри</div>
+    <div class="move-log" id="moveLog">
+      <div class="log-entry system">— Нова гра розпочата —</div>
+    </div>
+
+    <div class="conn-badge">
+      <div class="conn-dot" id="connDot"></div>
+      <span id="connLabel">Локальний режим (без сервера)</span>
+    </div>
+  </div>
+
+  <!-- BOARD CENTER -->
+  <div class="board-area">
+    <div class="board-wrapper" id="boardWrapper">
+      <div class="col-labels">
+        <span>A</span><span>B</span><span>C</span><span>D</span>
+        <span>E</span><span>F</span><span>G</span><span>H</span>
+      </div>
+      <div style="position:relative">
+        <div class="row-labels">
+          <span>1</span><span>2</span><span>3</span><span>4</span>
+          <span>5</span><span>6</span><span>7</span><span>8</span>
+        </div>
+        <div class="board-grid" id="board"></div>
+      </div>
+      <div class="thinking-overlay" id="thinkingOverlay">
+        <div class="spinner"></div>
+      </div>
+    </div>
+
+    <div class="status-bar">
+      <div class="status-dot" id="statusDot"></div>
+      <span id="statusText">Налаштуйте гру та натисніть «Нова гра»</span>
+    </div>
+  </div>
+
+  <!-- RIGHT PANEL: Controls -->
+  <div class="panel">
+    <div class="panel-title">Режим гри</div>
+    <div class="control-group">
+      <div class="btn-group" id="modeGroup">
+        <button class="btn active" data-mode="human-ai" onclick="setMode(this)">
+          <span class="btn-icon">👤</span>Людина vs ШІ
+        </button>
+        <button class="btn" data-mode="ai-human" onclick="setMode(this)">
+          <span class="btn-icon">🤖</span>ШІ vs Людина
+        </button>
+        <button class="btn" data-mode="ai-ai" onclick="setMode(this)">
+          <span class="btn-icon">⚙️</span>ШІ vs ШІ
+        </button>
+        <button class="btn" data-mode="human-human" onclick="setMode(this)">
+          <span class="btn-icon">👥</span>Людина vs Людина
+        </button>
+      </div>
+    </div>
+
+    <div class="panel-title">Параметри ШІ</div>
+    <div class="control-group">
+      <div class="ctrl-label">Глибина MinMax (напівходи)</div>
+      <div class="slider-row">
+        <input type="range" class="slider" id="depthSlider" min="1" max="6" value="4"
+               oninput="document.getElementById('depthVal').textContent=this.value">
+        <div class="slider-val" id="depthVal">4</div>
+      </div>
+    </div>
+
+    <div class="panel-title">Заборонені комірки</div>
+    <div class="control-group">
+      <div class="ctrl-label">Кількість заборонених</div>
+      <div class="slider-row">
+        <input type="range" class="slider" id="forbiddenSlider" min="0" max="12" value="4"
+               oninput="document.getElementById('forbiddenVal').textContent=this.value">
+        <div class="slider-val" id="forbiddenVal">4</div>
+      </div>
+      <div class="ctrl-label" style="font-size:0.62rem;margin-top:-4px">
+        Комірки з ✕ — не можна ходити
+      </div>
+    </div>
+
+    <button class="btn btn-primary" onclick="newGame()">✦ Нова гра</button>
+
+    <div class="panel-title">Легенда</div>
+    <div class="control-group" style="font-size:0.68rem; color:var(--text-dim); line-height:1.7; gap:4px">
+      <div>⬤ <span style="color:#8888cc">Чорна</span> фішка: Гравець 1 / ШІ 1</div>
+      <div>⬤ <span style="color:#e8e0c8">Біла</span> фішка: Гравець 2 / ШІ 2</div>
+      <div>◎ <span style="color:var(--gold)">Золоте коло</span>: можливий хід</div>
+      <div>✕ <span style="color:#e05050">Червоний</span>: заборонена комірка</div>
+      <div style="margin-top:4px;color:var(--gold-dim)">
+        Кути = пастка (фішки там не перегортаються)<br>
+        Клітинки біля кутів = стратегічна перевага
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL -->
+<div class="modal-overlay" id="modal">
+  <div class="modal">
+    <h2 id="modalTitle">Гра завершена!</h2>
+    <div class="score-final">
+      <div class="s">
+        <div class="s-num" id="modalBlack">0</div>
+        <div class="s-lbl">ЧОРНІ</div>
+      </div>
+      <div class="s">
+        <div class="s-num" id="modalWhite">0</div>
+        <div class="s-lbl">БІЛІ</div>
+      </div>
+    </div>
+    <div class="result-detail" id="modalDetail"></div>
+    <button class="btn btn-primary" onclick="closeModal();newGame()" style="width:100%;justify-content:center">
+      Нова гра
+    </button>
+  </div>
+</div>
+
+<script>
+/* ================================================================
+   ANTI-REVERSI CLIENT-SIDE ENGINE
+   Full game logic mirroring the Prolog backend.
+   When Prolog server is available (localhost:8080), AI calls are
+   delegated to it; otherwise the JS fallback engine is used.
+   ================================================================ */
+
+// ── Constants ──────────────────────────────────────────────────
+const EMPTY = 0, BLACK = -1, WHITE = 1, FORBIDDEN = 2;
+const DIRS = [[-1,-1],[-1,0],[-1,1],[0,-1],[0,1],[1,-1],[1,0],[1,1]];
+
+// Anti-Reversi position weights (mirrors Prolog cell_weight/3)
+// Corners = -1000 (terrible), X-squares = +500, edges = -100
+const WEIGHTS = (() => {
+  const w = Array.from({length: 8}, () => Array(8).fill(0));
+  // Corners
+  [[0,0],[0,7],[7,0],[7,7]].forEach(([r,c]) => w[r][c] = -1000);
+  // X-squares
+  [[1,1],[1,6],[6,1],[6,6]].forEach(([r,c]) => w[r][c] = 500);
+  // C-squares
+  [[0,1],[1,0],[0,6],[1,7],[6,0],[7,1],[6,7],[7,6]].forEach(([r,c]) => w[r][c] = 200);
+  // Edges
+  for (let i=2;i<=5;i++) { w[0][i]=w[7][i]=w[i][0]=w[i][7]=-100; }
+  return w;
+})();
+
+// ── Game State ──────────────────────────────────────────────────
+let board = [];
+let currentPlayer = BLACK;
+let gameMode = 'human-ai';   // human-ai | ai-human | ai-ai | human-human
+let aiDepth = 4;
+let forbiddenCount = 4;
+let forbiddenCells = new Set();
+let hints = [];
+let gameActive = false;
+let serverAvailable = false;
+let aiAiInterval = null;
+
+// ── Server check ────────────────────────────────────────────────
+async function checkServer() {
+  try {
+    const r = await fetch('http://localhost:8080/api/init', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({forbidden:[]}), signal: AbortSignal.timeout(800)
+    });
+    if (r.ok) { serverAvailable = true; setConn(true); return; }
+  } catch(_) {}
+  serverAvailable = false; setConn(false);
+}
+function setConn(ok) {
+  document.getElementById('connDot').className = 'conn-dot' + (ok?' ok':'');
+  document.getElementById('connLabel').textContent = ok
+    ? 'Prolog-сервер підключено ✓' : 'Локальний JS-режим (сервер offline)';
+}
+
+// ── Board utilities ──────────────────────────────────────────────
+function inBounds(r,c) { return r>=0&&r<8&&c>=0&&c<8; }
+function idx(r,c)      { return r*8+c; }
+
+function getFlips(board, player, row, col) {
+  const opp = -player;
+  const flips = [];
+  for (const [dr,dc] of DIRS) {
+    const line = [];
+    let r=row+dr, c=col+dc;
+    while (inBounds(r,c) && board[idx(r,c)]===opp) { line.push(idx(r,c)); r+=dr; c+=dc; }
+    if (line.length && inBounds(r,c) && board[idx(r,c)]===player) {
+      flips.push(...line);
+    }
+  }
+  return flips;
+}
+
+function isValidMove(board, player, row, col) {
+  if (board[idx(row,col)] !== EMPTY) return false;
+  return getFlips(board, player, row, col).length > 0;
+}
+
+function getValidMoves(board, player) {
+  const moves = [];
+  for (let r=0;r<8;r++) for (let c=0;c<8;c++) {
+    if (isValidMove(board, player, r, c)) moves.push([r,c]);
+  }
+  return moves;
+}
+
+function applyMove(board, player, row, col) {
+  const nb = [...board];
+  const flips = getFlips(nb, player, row, col);
+  nb[idx(row,col)] = player;
+  for (const i of flips) nb[i] = player;
+  return nb;
+}
+
+function countPieces(board, player) {
+  return board.filter(v=>v===player).length;
+}
+
+// ── Anti-Reversi Evaluation (mirrors Prolog evaluate_board/3) ────
+// Score is from BOT's perspective: higher = better for bot
+// Bot wants FEWER pieces → PieceDiff = OppCount - MyCount
+function evaluate(board, botPlayer) {
+  const opp = -botPlayer;
+  let myCount=0, oppCount=0, myPos=0, oppPos=0;
+  for (let r=0;r<8;r++) for (let c=0;c<8;c++) {
+    const v = board[idx(r,c)];
+    if (v===botPlayer) { myCount++; myPos+=WEIGHTS[r][c]; }
+    else if (v===opp)  { oppCount++; oppPos+=WEIGHTS[r][c]; }
+  }
+  const pieceDiff = (oppCount - myCount) * 10;
+  const posDiff   = oppPos - myPos;
+  const myMov  = getValidMoves(board, botPlayer).length;
+  const oppMov = getValidMoves(board, opp).length;
+  const mobScore = (myMov - oppMov) * (-3);
+  return pieceDiff + posDiff + mobScore;
+}
+
+// ── Minimax with Alpha-Beta (JS, mirrors Prolog minimax_ab/6) ───
+function minimaxAB(board, player, depth, alpha, beta, botPlayer) {
+  if (depth === 0) return { score: evaluate(board, botPlayer) };
+
+  const moves = getValidMoves(board, player);
+  if (moves.length === 0) {
+    const opp = -player;
+    const oppMoves = getValidMoves(board, opp);
+    if (oppMoves.length === 0) return { score: evaluate(board, botPlayer) };
+    return minimaxAB(board, opp, depth, alpha, beta, botPlayer);
+  }
+
+  const maximising = (player === botPlayer);
+  let bestMove = null;
+  let bestScore = maximising ? -Infinity : Infinity;
+
+  for (const [r,c] of moves) {
+    const newBoard = applyMove(board, player, r, c);
+    const {score} = minimaxAB(newBoard, -player, depth-1, alpha, beta, botPlayer);
+
+    if (maximising) {
+      if (score > bestScore) { bestScore=score; bestMove=[r,c]; }
+      alpha = Math.max(alpha, bestScore);
+    } else {
+      if (score < bestScore) { bestScore=score; bestMove=[r,c]; }
+      beta = Math.min(beta, bestScore);
+    }
+    if (beta <= alpha) break;  // ← Alpha-Beta cut-off
+  }
+  return { score: bestScore, move: bestMove };
+}
+
+// ── AI Move via server or JS fallback ────────────────────────────
+async function getAIMove(boardState, botPlayer) {
+  if (serverAvailable) {
+    try {
+      const r = await fetch('http://localhost:8080/api/move', {
+        method:'POST', headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({board:boardState, depth:aiDepth, bot_player:botPlayer}),
+        signal: AbortSignal.timeout(10000)
+      });
+      const d = await r.json();
+      return [d.row, d.col];
+    } catch(e) { serverAvailable=false; setConn(false); }
+  }
+  // JS fallback
+  const {move} = minimaxAB(boardState, botPlayer, aiDepth, -Infinity, Infinity, botPlayer);
+  return move;
+}
+
+// ── Forbidden Cell Generation ─────────────────────────────────────
+function generateForbidden(count) {
+  const forbidden = new Set();
+  const safe = [27,28,35,36]; // Starting positions — never forbidden
+  while (forbidden.size < count) {
+    const i = Math.floor(Math.random()*64);
+    if (!safe.includes(i)) forbidden.add(i);
+  }
+  return forbidden;
+}
+
+function initBoard(forbidden) {
+  const b = Array(64).fill(EMPTY);
+  b[27]=WHITE; b[28]=BLACK; b[35]=BLACK; b[36]=WHITE;
+  for (const i of forbidden) if (b[i]===EMPTY) b[i]=FORBIDDEN;
+  return b;
+}
+
+// ── Game Flow ─────────────────────────────────────────────────────
+function newGame() {
+  clearInterval(aiAiInterval);
+  forbiddenCount = +document.getElementById('forbiddenSlider').value;
+  aiDepth        = +document.getElementById('depthSlider').value;
+
+  forbiddenCells = generateForbidden(forbiddenCount);
+  board = initBoard(forbiddenCells);
+  currentPlayer = BLACK;
+  gameActive = true;
+
+  clearLog();
+  log(`Нова гра. Заборонених: ${forbiddenCount}. Глибина ШІ: ${aiDepth}`, 'system');
+
+  renderBoard();
+  updateScores();
+  afterTurn();
+}
+
+function setMode(btn) {
+  document.querySelectorAll('#modeGroup .btn').forEach(b=>b.classList.remove('active'));
+  btn.classList.add('active');
+  gameMode = btn.dataset.mode;
+
+  // Update role labels
+  const [b, w] = gameMode === 'human-ai'    ? ['ЛЮДИНА','ШІ (Prolog)'] :
+                  gameMode === 'ai-human'   ? ['ШІ (Prolog)','ЛЮДИНА'] :
+                  gameMode === 'ai-ai'      ? ['ШІ 1','ШІ 2'] :
+                                             ['ЛЮДИНА 1','ЛЮДИНА 2'];
+  document.querySelector('#blackCard .score-tag').textContent = b;
+  document.querySelector('#whiteCard .score-tag').textContent = w;
+}
+
+function isHumanTurn(player) {
+  if (gameMode==='human-human') return true;
+  if (gameMode==='ai-ai')       return false;
+  if (gameMode==='human-ai')    return player===BLACK;
+  if (gameMode==='ai-human')    return player===WHITE;
+  return false;
+}
+
+async function afterTurn() {
+  if (!gameActive) return;
+
+  // Check game over
+  const blackMoves = getValidMoves(board, BLACK);
+  const whiteMoves = getValidMoves(board, WHITE);
+
+  if (blackMoves.length===0 && whiteMoves.length===0) {
+    endGame(); return;
+  }
+
+  // Skip turn if no moves
+  if (getValidMoves(board, currentPlayer).length===0) {
+    log(`${playerName(currentPlayer)} пропускає хід`, 'system');
+    currentPlayer = -currentPlayer;
+    setTimeout(afterTurn, 400);
+    return;
+  }
+
+  updateStatus(currentPlayer);
+  hints = getValidMoves(board, currentPlayer).map(([r,c])=>idx(r,c));
+  renderBoard();
+  updateActiveCard(currentPlayer);
+
+  if (!isHumanTurn(currentPlayer)) {
+    showThinking(true);
+    await new Promise(r=>setTimeout(r, gameMode==='ai-ai'?300:100));
+    const move = await getAIMove(board, currentPlayer);
+    showThinking(false);
+    if (move) await doMove(move[0], move[1]);
+  }
+}
+
+async function doMove(row, col) {
+  if (!gameActive) return;
+  if (!isValidMove(board, currentPlayer, row, col)) return;
+
+  const flips = getFlips(board, currentPlayer, row, col);
+  board = applyMove(board, currentPlayer, row, col);
+
+  const pName = playerName(currentPlayer);
+  const colLetter = 'ABCDEFGH'[col];
+  log(`${pName}: ${colLetter}${row+1} (+${flips.length} перегортань)`,
+      currentPlayer===BLACK ? 'black-move' : 'white-move');
+
+  renderBoard(flips);
+  updateScores();
+
+  await new Promise(r=>setTimeout(r, 250));
+  currentPlayer = -currentPlayer;
+  afterTurn();
+}
+
+function endGame() {
+  gameActive = false;
+  hints = [];
+  renderBoard();
+
+  const bc = countPieces(board, BLACK);
+  const wc = countPieces(board, WHITE);
+  let winner;
+  if (bc < wc) winner='black';
+  else if (wc < bc) winner='white';
+  else winner='draw';
+
+  const winMsg = winner==='draw' ? 'Нічия!'
+    : `${winner==='black'?'Чорні':'Білі'} перемогли! (менше фішок)`;
+
+  log(`=== ${winMsg} Ч:${bc} Б:${wc} ===`, 'system');
+  setStatus('✦ '+winMsg, 'win');
+
+  setTimeout(()=>showModal(winner, bc, wc), 600);
+}
+
+// ── Cell Click ────────────────────────────────────────────────────
+async function cellClick(row, col) {
+  if (!gameActive) return;
+  if (!isHumanTurn(currentPlayer)) return;
+  await doMove(row, col);
+}
+
+// ── Rendering ─────────────────────────────────────────────────────
+function renderBoard(flippedIdxs=[]) {
+  const grid = document.getElementById('board');
+  if (!grid.children.length) {
+    grid.innerHTML = '';
+    for (let r=0;r<8;r++) for (let c=0;c<8;c++) {
+      const cell = document.createElement('div');
+      cell.className = 'cell';
+      cell.id = `cell-${r}-${c}`;
+      cell.onclick = ()=>cellClick(r,c);
+      grid.appendChild(cell);
+    }
+  }
+
+  for (let r=0;r<8;r++) for (let c=0;c<8;c++) {
+    const i = idx(r,c);
+    const cell = document.getElementById(`cell-${r}-${c}`);
+    const v = board[i];
+    cell.className = 'cell';
+    cell.innerHTML = '';
+
+    if (v===FORBIDDEN) {
+      cell.classList.add('forbidden');
+    } else if (v===BLACK || v===WHITE) {
+      const piece = document.createElement('div');
+      piece.className = 'piece ' + (v===BLACK ? 'black':'white');
+      if (flippedIdxs.includes(i)) piece.classList.add('flip-anim');
+      cell.appendChild(piece);
+    } else if (hints.includes(i) && isHumanTurn(currentPlayer)) {
+      cell.classList.add('hint');
+    }
+  }
+}
+
+function updateScores() {
+  document.getElementById('blackScore').textContent = countPieces(board, BLACK);
+  document.getElementById('whiteScore').textContent = countPieces(board, WHITE);
+}
+
+function updateActiveCard(player) {
+  document.getElementById('blackCard').classList.toggle('active', player===BLACK);
+  document.getElementById('whiteCard').classList.toggle('active', player===WHITE);
+}
+
+function updateStatus(player) {
+  const name = playerName(player);
+  const isAI = !isHumanTurn(player);
+  setStatus(`Хід: ${name}${isAI?' — ШІ думає...':''}`, isAI ? null : 'idle');
+}
+
+function setStatus(text, type) {
+  document.getElementById('statusText').textContent = text;
+  const dot = document.getElementById('statusDot');
+  dot.className = 'status-dot' + (type ? ' '+type : '');
+}
+
+function showThinking(on) {
+  document.getElementById('thinkingOverlay').classList.toggle('show', on);
+}
+
+function playerName(player) {
+  return player===BLACK ? '⬤ Чорні' : '◎ Білі';
+}
+
+// ── Log ────────────────────────────────────────────────────────────
+function log(text, cls='') {
+  const el = document.getElementById('moveLog');
+  const e = document.createElement('div');
+  e.className = 'log-entry ' + cls;
+  e.textContent = text;
+  el.appendChild(e);
+  el.scrollTop = el.scrollHeight;
+}
+function clearLog() { document.getElementById('moveLog').innerHTML=''; }
+
+// ── Modal ──────────────────────────────────────────────────────────
+function showModal(winner, bc, wc) {
+  document.getElementById('modalBlack').textContent = bc;
+  document.getElementById('modalWhite').textContent = wc;
+  document.getElementById('modalBlack').className = 's-num' + (winner==='black'?' winner':'');
+  document.getElementById('modalWhite').className = 's-num' + (winner==='white'?' winner':'');
+  document.getElementById('modalTitle').textContent =
+    winner==='draw' ? '⚖ Нічия!' :
+    (winner==='black' ? '⬤ Чорні перемогли!' : '◎ Білі перемогли!');
+  document.getElementById('modalDetail').innerHTML =
+    winner==='draw' ? 'Однакова кількість фішок — справжня рівновага!' :
+    `В анти-Реверсі перемагає той, у кого <strong>менше</strong> фішок.<br>
+     Менше = хитріша стратегія!`;
+  document.getElementById('modal').classList.add('show');
+}
+function closeModal() { document.getElementById('modal').classList.remove('show'); }
+
+// ── Init ────────────────────────────────────────────────────────────
+window.onload = async () => {
+  await checkServer();
+  newGame();
+};
+</script>
+</body>
+</html>

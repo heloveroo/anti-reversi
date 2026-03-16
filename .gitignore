@@ -1,0 +1,21 @@
+# IntelliJ IDEA / JetBrains
+.idea/
+*.iml
+*.iws
+*.ipr
+out/
+
+# Windows
+Thumbs.db
+desktop.ini
+ehthumbs.db
+
+# Node.js (якщо будеш запускати npm локально)
+node_modules/
+npm-debug.log*
+
+# SWI-Prolog compiled files
+*.qlf
+
+# OS
+.DS_Store
