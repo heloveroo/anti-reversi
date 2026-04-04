@@ -448,7 +448,57 @@ header .subtitle {
   border-radius: 50%;
   background: #e05050;
 }
-.conn-dot.ok { background: #4caf50; }
+.conn-dot.ok   { background: #4caf50; }
+.conn-dot.warn { background: #f0a030; }
+
+/* Backend switcher */
+.backend-group {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.btn-backend {
+  padding: 7px 12px;
+  border-radius: 7px;
+  border: 1px solid var(--border);
+  background: var(--surface2);
+  color: var(--text-dim);
+  cursor: pointer;
+  font-size: 0.72rem;
+  font-family: 'Inter', sans-serif;
+  letter-spacing: 0.04em;
+  transition: all 0.2s;
+  text-align: left;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.btn-backend:hover { border-color: var(--gold-dim); color: var(--text); }
+.btn-backend.active-prolog {
+  border-color: #4a80e0;
+  background: rgba(74,128,224,0.1);
+  color: #7aafe0;
+}
+.btn-backend.active-python {
+  border-color: #4caf50;
+  background: rgba(76,175,80,0.1);
+  color: #7acf80;
+}
+.btn-backend.active-js {
+  border-color: var(--gold);
+  background: rgba(201,168,76,0.1);
+  color: var(--gold);
+}
+.backend-status {
+  font-size: 0.6rem;
+  padding: 3px 8px;
+  border-radius: 4px;
+  margin-left: auto;
+  flex-shrink: 0;
+}
+.status-ok     { background: rgba(76,175,80,0.15);  color: #4caf50; }
+.status-off    { background: rgba(224,80,80,0.15);  color: #e05050; }
+.status-active { background: rgba(201,168,76,0.2);  color: var(--gold); }
 
 @media (max-width: 900px) {
   .app { grid-template-columns: 1fr; grid-template-rows: auto; }
@@ -501,9 +551,20 @@ header .subtitle {
       <div class="log-entry system">— Нова гра розпочата —</div>
     </div>
 
-    <div class="conn-badge">
-      <div class="conn-dot" id="connDot"></div>
-      <span id="connLabel">Локальний режим (без сервера)</span>
+    <div class="panel-title" style="margin-top:8px">Бекенд (ядро ШІ)</div>
+    <div class="backend-group">
+      <button class="btn-backend" id="btn-prolog" onclick="selectBackend('prolog')">
+        <span>🔵</span> Prolog (порт 8080)
+        <span class="backend-status status-off" id="status-prolog">offline</span>
+      </button>
+      <button class="btn-backend" id="btn-python" onclick="selectBackend('python')">
+        <span>🐍</span> Python (порт 8081)
+        <span class="backend-status status-off" id="status-python">offline</span>
+      </button>
+    </div>
+    <div style="font-size:0.6rem;color:var(--text-dim);line-height:1.5;margin-top:2px">
+      Обидва дають <span style="color:var(--gold)">однаковий результат</span> —<br>
+      різниця лише в парадигмі реалізації
     </div>
   </div>
 
@@ -642,30 +703,63 @@ const WEIGHTS = (() => {
 // ── Game State ──────────────────────────────────────────────────
 let board = [];
 let currentPlayer = BLACK;
-let gameMode = 'human-ai';   // human-ai | ai-human | ai-ai | human-human
+let gameMode = 'human-ai';
 let aiDepth = 4;
 let forbiddenCount = 4;
 let forbiddenCells = new Set();
 let hints = [];
 let gameActive = false;
-let serverAvailable = false;
 let aiAiInterval = null;
 
-// ── Server check ────────────────────────────────────────────────
-async function checkServer() {
-  try {
-    const r = await fetch('http://localhost:8080/api/init', {
-      method:'POST', headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({forbidden:[]}), signal: AbortSignal.timeout(800)
-    });
-    if (r.ok) { serverAvailable = true; setConn(true); return; }
-  } catch(_) {}
-  serverAvailable = false; setConn(false);
+// ── Backend management ────────────────────────────────────────────
+// Three backends: 'js' (built-in), 'prolog' (port 8080), 'python' (port 8081)
+// All expose the same REST API — frontend doesn't know the difference.
+const BACKENDS = {
+  prolog: { url: 'http://localhost:8080', label: 'Prolog-сервер',  available: false },
+  python: { url: 'http://localhost:8081', label: 'Python-сервер',  available: false },
+};
+let activeBackend = 'prolog';
+
+function selectBackend(name) {
+  activeBackend = name;
+  ['prolog','python'].forEach(b => {
+    const btn = document.getElementById(`btn-${b}`);
+    btn.className = 'btn-backend' + (b === name ? ` active-${b}` : '');
+    const s = document.getElementById(`status-${b}`);
+    if (b === name) {
+      s.textContent = 'активний';
+      s.className = 'backend-status status-active';
+    } else {
+      s.textContent = BACKENDS[b].available ? 'online' : 'offline';
+      s.className   = 'backend-status ' + (BACKENDS[b].available ? 'status-ok' : 'status-off');
+    }
+  });
+  setStatus(`Бекенд: ${BACKENDS[name].label}`, 'idle');
+  log(`Бекенд змінено: ${BACKENDS[name].label}`, 'system');
 }
-function setConn(ok) {
-  document.getElementById('connDot').className = 'conn-dot' + (ok?' ok':'');
-  document.getElementById('connLabel').textContent = ok
-    ? 'Prolog-сервер підключено ✓' : 'Локальний JS-режим (сервер offline)';
+
+async function probeServer(name) {
+  const be = BACKENDS[name];
+  try {
+    const r = await fetch(`${be.url}/api/init`, {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({forbidden:[]}),
+      signal: AbortSignal.timeout(900)
+    });
+    be.available = r.ok;
+  } catch(_) { be.available = false; }
+  const s = document.getElementById(`status-${name}`);
+  if (s && activeBackend !== name) {
+    s.textContent = be.available ? 'online' : 'offline';
+    s.className   = 'backend-status ' + (be.available ? 'status-ok' : 'status-off');
+  }
+  return be.available;
+}
+
+async function checkAllServers() {
+  await Promise.all([probeServer('prolog'), probeServer('python')]);
+  if (BACKENDS.prolog.available)      selectBackend('prolog');
+  else if (BACKENDS.python.available) selectBackend('python');
 }
 
 // ── Board utilities ──────────────────────────────────────────────
@@ -762,20 +856,26 @@ function minimaxAB(board, player, depth, alpha, beta, botPlayer) {
   return { score: bestScore, move: bestMove };
 }
 
-// ── AI Move via server or JS fallback ────────────────────────────
+// ── AI Move via selected backend ──────────────────────────────────
 async function getAIMove(boardState, botPlayer) {
-  if (serverAvailable) {
+  const be = BACKENDS[activeBackend];
+
+  if (be && be.available) {
     try {
-      const r = await fetch('http://localhost:8080/api/move', {
+      const r = await fetch(`${be.url}/api/move`, {
         method:'POST', headers:{'Content-Type':'application/json'},
         body: JSON.stringify({board:boardState, depth:aiDepth, bot_player:botPlayer}),
-        signal: AbortSignal.timeout(10000)
+        signal: AbortSignal.timeout(15000)
       });
       const d = await r.json();
       return [d.row, d.col];
-    } catch(e) { serverAvailable=false; setConn(false); }
+    } catch(e) {
+      be.available = false;
+      probeServer(activeBackend);
+      log(`${be.label} недоступний — перевір чи запущений сервер`, 'system');
+    }
   }
-  // JS fallback
+  // Internal JS fallback (hidden — only used if both servers are down)
   const {move} = minimaxAB(boardState, botPlayer, aiDepth, -Infinity, Infinity, botPlayer);
   return move;
 }
@@ -1014,7 +1114,9 @@ function closeModal() { document.getElementById('modal').classList.remove('show'
 
 // ── Init ────────────────────────────────────────────────────────────
 window.onload = async () => {
-  await checkServer();
+  await checkAllServers();
+  // Periodically re-probe servers every 8 seconds
+  setInterval(checkAllServers, 8000);
   newGame();
 };
 </script>
